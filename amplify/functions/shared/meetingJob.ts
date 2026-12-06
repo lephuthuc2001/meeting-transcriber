@@ -112,8 +112,8 @@ export async function setMeetingJobStatus(
         ExpressionAttributeValues: values,
       })
     );
-  } catch (err: any) {
-    if (err?.name === "ConditionalCheckFailedException") return;
+  } catch (err) {
+    if ((err as Error).name === "ConditionalCheckFailedException") return;
     throw err;
   }
 }
@@ -143,8 +143,8 @@ export async function applyAutoTitle(
         },
       })
     );
-  } catch (err: any) {
-    if (err?.name === "ConditionalCheckFailedException") return;
+  } catch (err) {
+    if ((err as Error).name === "ConditionalCheckFailedException") return;
     throw err;
   }
 }

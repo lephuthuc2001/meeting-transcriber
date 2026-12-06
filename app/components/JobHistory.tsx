@@ -37,11 +37,9 @@ import {
 } from "@/components/ui/dialog";
 import type { JobStatus } from "@/lib/types";
 import { downloadReportDoc } from "@/lib/downloadReport";
-import outputs from "@/amplify_outputs.json";
+import { apiUrl } from "@/lib/amplifyOutputs";
 
 const client = generateClient<Schema>({ authMode: "iam" });
-const apiUrl = (outputs as any).custom?.apiUrl;
-
 const PAGE_SIZE = 5;
 
 // Longer than transcription + generation ever take; a row still in flight
@@ -112,6 +110,9 @@ export default function JobHistory({
   }, []);
 
   useEffect(() => {
+    // Fetching from an external system is what effects are for; fetchJobs
+    // only shows the spinner before awaiting the request.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     fetchJobs();
   }, [fetchJobs, refreshKey]);
 

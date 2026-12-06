@@ -7,7 +7,12 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint"
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p amplify/tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:all": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:e2e"
   },
   "dependencies": {
     "@aws-amplify/ui-react": "^6.5.5",
@@ -33,18 +38,26 @@
     "@aws-sdk/client-s3": "^3.1004.0",
     "@aws-sdk/client-transcribe": "^3.1004.0",
     "@aws-sdk/lib-dynamodb": "^3.1004.0",
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.2",
     "@tailwindcss/postcss": "^4.2.1",
     "@types/aws-lambda": "^8.10.161",
-    "@types/node": "^20",
+    "@types/node": "^22.20.7",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
+    "@vitest/coverage-v8": "^5.1.2",
     "aws-cdk": "^2",
     "aws-cdk-lib": "^2",
+    "aws-sdk-client-mock": "^4.1.0",
     "constructs": "^10.3.0",
     "esbuild": "^0.23.1",
+    "eslint": "^9",
+    "eslint-config-next": "16.1.6",
     "postcss": "^8.5.8",
     "tailwindcss": "^4.2.1",
     "tsx": "^4.19.0",
-    "typescript": "^5.6.2"
+    "typescript": "^5.6.2",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   }
 }

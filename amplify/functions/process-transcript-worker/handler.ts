@@ -217,9 +217,26 @@ async function callClaude(
  * When speaker_labels are present, each line is prefixed with [spk_N].
  * Falls back to the plain transcript when speaker data is missing.
  */
-function buildSpeakerTranscript(transcriptData: any): string {
-  const items: any[] = transcriptData.results?.items ?? [];
-  const speakerSegments: any[] =
+// The subset of the Amazon Transcribe output JSON this file reads.
+export interface TranscribeOutput {
+  results?: {
+    transcripts?: { transcript?: string }[];
+    items?: {
+      type?: string;
+      start_time?: string;
+      alternatives?: { content?: string }[];
+    }[];
+    speaker_labels?: {
+      segments?: {
+        items?: { start_time?: string; speaker_label?: string }[];
+      }[];
+    };
+  };
+}
+
+export function buildSpeakerTranscript(transcriptData: TranscribeOutput): string {
+  const items = transcriptData.results?.items ?? [];
+  const speakerSegments =
     transcriptData.results?.speaker_labels?.segments ?? [];
 
   if (speakerSegments.length === 0) {
@@ -227,7 +244,7 @@ function buildSpeakerTranscript(transcriptData: any): string {
   }
 
   // Map each item's start_time → speaker label
-  const timeToSpeaker = new Map<string, string>();
+  const timeToSpeaker = new Map<string | undefined, string>();
   for (const seg of speakerSegments) {
     for (const item of seg.items ?? []) {
       timeToSpeaker.set(item.start_time, item.speaker_label as string);
