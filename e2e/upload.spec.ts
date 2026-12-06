@@ -1,8 +1,8 @@
-import { AUDIO_FILE, expect, test } from "./support/fixtures";
+import { openApp, AUDIO_FILE, downloadName, expect, test } from "./support/fixtures";
 import { NEW_JOB_ID, REPORT_TEXT } from "./support/fakeBackend";
 
 test("upload → transcribe → generate → download the Word report", async ({ page, backend }) => {
-  await page.goto("/");
+  await openApp(page);
 
   await page.locator('input[type="file"]').setInputFiles(AUDIO_FILE);
 
@@ -28,7 +28,7 @@ test("upload → transcribe → generate → download the Word report", async ({
   await dialog.getByRole("button", { name: "Tải biên bản (Word)" }).click();
   const download = await downloadPromise;
 
-  expect(download.suggestedFilename()).toMatch(
+  expect(downloadName(download)).toMatch(
     /^Nghi quyet - Sinh hoat chi bo thang 4 2026 - \d{4}-\d{2}-\d{2}\.doc$/
   );
   const chunks: Buffer[] = [];
@@ -47,7 +47,7 @@ test("upload → transcribe → generate → download the Word report", async ({
 });
 
 test("cancel a meeting while it is being transcribed", async ({ page, backend }) => {
-  await page.goto("/");
+  await openApp(page);
   await page.locator('input[type="file"]').setInputFiles(AUDIO_FILE);
   await expect(page.getByText("Đang chuyển đổi giọng nói thành văn bản...")).toBeVisible();
 
@@ -60,7 +60,7 @@ test("cancel a meeting while it is being transcribed", async ({ page, backend })
 });
 
 test("keeps processing when the user declines to cancel", async ({ page, backend }) => {
-  await page.goto("/");
+  await openApp(page);
   await page.locator('input[type="file"]').setInputFiles(AUDIO_FILE);
 
   page.once("dialog", (d) => d.dismiss());

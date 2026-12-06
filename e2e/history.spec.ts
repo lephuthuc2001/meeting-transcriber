@@ -1,4 +1,4 @@
-import { expect, test } from "./support/fixtures";
+import { openApp, downloadName, expect, test } from "./support/fixtures";
 import { makeJob } from "./support/fakeBackend";
 
 const jobs = [
@@ -13,7 +13,7 @@ const row = (page: import("@playwright/test").Page, title: string) =>
   page.getByRole("listitem").filter({ hasText: title });
 
 test("lists meetings newest first with their status", async ({ page }) => {
-  await page.goto("/");
+  await openApp(page);
 
   const titles = page.getByRole("listitem").filter({ has: page.getByRole("button", { name: /Đổi tên/ }) });
   await expect(titles).toHaveCount(3);
@@ -22,7 +22,7 @@ test("lists meetings newest first with their status", async ({ page }) => {
 });
 
 test("opens a past report", async ({ page }) => {
-  await page.goto("/");
+  await openApp(page);
 
   await row(page, "Họp chi ủy tháng 10").getByRole("button", { name: "Xem / sửa" }).click();
 
@@ -31,18 +31,18 @@ test("opens a past report", async ({ page }) => {
 });
 
 test("downloads a past report as Word", async ({ page }) => {
-  await page.goto("/");
+  await openApp(page);
 
   const downloadPromise = page.waitForEvent("download");
   await row(page, "Sinh hoạt chi bộ tháng 11").getByRole("button", { name: "Tải biên bản (Word)" }).click();
 
-  expect((await downloadPromise).suggestedFilename()).toBe(
+  expect(downloadName(await downloadPromise)).toBe(
     "Nghi quyet - Sinh hoat chi bo thang 11 - 2026-11-20.doc"
   );
 });
 
 test("renames a meeting", async ({ page, backend }) => {
-  await page.goto("/");
+  await openApp(page);
 
   await row(page, "Họp chi ủy tháng 10").getByRole("button", { name: /Đổi tên/ }).click();
   const input = page.getByRole("textbox", { name: "Tên cuộc họp" });
@@ -57,7 +57,7 @@ test("renames a meeting", async ({ page, backend }) => {
 });
 
 test("deletes a meeting after confirmation", async ({ page, backend }) => {
-  await page.goto("/");
+  await openApp(page);
 
   await row(page, "Họp bất thường").getByRole("button", { name: "Xóa cuộc họp" }).click();
   const confirm = page.getByRole("dialog", { name: "Xóa cuộc họp?" });
@@ -69,7 +69,7 @@ test("deletes a meeting after confirmation", async ({ page, backend }) => {
 });
 
 test("cancelling the delete keeps the meeting", async ({ page, backend }) => {
-  await page.goto("/");
+  await openApp(page);
 
   await row(page, "Họp bất thường").getByRole("button", { name: "Xóa cuộc họp" }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Hủy" }).click();
@@ -79,7 +79,7 @@ test("cancelling the delete keeps the meeting", async ({ page, backend }) => {
 });
 
 test("searches by title", async ({ page }) => {
-  await page.goto("/");
+  await openApp(page);
 
   await page.getByRole("textbox", { name: "Tìm kiếm cuộc họp" }).fill("chi ủy");
 

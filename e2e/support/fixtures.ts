@@ -1,4 +1,4 @@
-import { test as base, expect } from "@playwright/test";
+import { test as base, expect, type Download, type Page } from "@playwright/test";
 import { FakeBackend, type FakeJob } from "./fakeBackend";
 
 export { expect };
@@ -21,3 +21,20 @@ export const AUDIO_FILE = {
   mimeType: "audio/mp4",
   buffer: Buffer.from("not really audio"),
 };
+
+/**
+ * The download's file name. Playwright's WebKit reports spaces as
+ * underscores, so normalise them back before comparing.
+ */
+export const downloadName = (download: Download) =>
+  download.suggestedFilename().replace(/_/g, " ");
+
+/**
+ * Opens the app and waits for React to hydrate: the history spinner is
+ * server-rendered and only goes away after the client has fetched jobs.
+ * Input sent before hydration (typing, attaching a file) is silently lost.
+ */
+export async function openApp(page: Page) {
+  await page.goto("/");
+  await expect(page.locator("#main .animate-spin")).toHaveCount(0);
+}

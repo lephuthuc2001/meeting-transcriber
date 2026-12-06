@@ -1,4 +1,4 @@
-import { AUDIO_FILE, expect, test } from "./support/fixtures";
+import { openApp, AUDIO_FILE, expect, test } from "./support/fixtures";
 import { NEW_JOB_ID } from "./support/fakeBackend";
 import type { Page } from "@playwright/test";
 
@@ -7,7 +7,7 @@ const errorAlert = (page: Page) => page.getByRole("alert").filter({ hasText: /\S
 
 test("shows an error when the audio upload is refused", async ({ page, backend }) => {
   backend.failUpload = true;
-  await page.goto("/");
+  await openApp(page);
 
   await page.locator('input[type="file"]').setInputFiles(AUDIO_FILE);
 
@@ -19,7 +19,7 @@ test("shows an error when the audio upload is refused", async ({ page, backend }
 
 test("shows an error when transcription cannot start", async ({ page, backend }) => {
   backend.failTranscribe = true;
-  await page.goto("/");
+  await openApp(page);
 
   await page.locator('input[type="file"]').setInputFiles(AUDIO_FILE);
 
@@ -32,7 +32,7 @@ for (const [name, errorMessage] of [
 ]) {
   test(`marks the meeting as failed and offers a retry when ${name}`, async ({ page, backend }) => {
     backend.setStatus(NEW_JOB_ID, { status: "FAILED", errorMessage });
-    await page.goto("/");
+    await openApp(page);
 
     await page.locator('input[type="file"]').setInputFiles(AUDIO_FILE);
 

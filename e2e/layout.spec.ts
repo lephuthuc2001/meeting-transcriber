@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page, TestInfo } from "@playwright/test";
-import { expect, test } from "./support/fixtures";
+import { openApp, expect, test } from "./support/fixtures";
 import { makeJob } from "./support/fakeBackend";
 
 // Layout rules checked on every viewport (desktop, Pixel 7, iPhone 13).
@@ -46,7 +46,7 @@ async function expectNoAxeViolations(page: Page) {
 }
 
 test("home page fits the screen and is accessible", async ({ page }, testInfo) => {
-  await page.goto("/");
+  await openApp(page);
   await expect(page.getByText("Họp bất thường")).toBeVisible();
 
   await expectNoHorizontalScroll(page);
@@ -55,7 +55,7 @@ test("home page fits the screen and is accessible", async ({ page }, testInfo) =
 });
 
 test("report dialog fits the screen and is accessible", async ({ page }, testInfo) => {
-  await page.goto("/");
+  await openApp(page);
   await page
     .getByRole("listitem")
     .filter({ hasText: "tổng kết công tác bầu cử" })
@@ -81,7 +81,7 @@ test("report dialog fits the screen and is accessible", async ({ page }, testInf
 });
 
 test("delete confirmation fits the screen", async ({ page }, testInfo) => {
-  await page.goto("/");
+  await openApp(page);
   await page.getByRole("listitem").filter({ hasText: "Họp bất thường" }).getByRole("button", { name: "Xóa cuộc họp" }).click();
   const dialog = page.getByRole("dialog", { name: "Xóa cuộc họp?" });
   await expect(dialog.getByRole("button", { name: "Xóa", exact: true })).toBeInViewport();
