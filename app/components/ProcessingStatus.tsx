@@ -6,9 +6,7 @@ import type { Schema } from "@/amplify/data/resource";
 import { CheckCircle, XCircle } from "lucide-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import outputs from "@/amplify_outputs.json";
-
-const apiUrl = (outputs as any).custom?.apiUrl;
+import { apiUrl } from "@/lib/amplifyOutputs";
 const client = generateClient<Schema>({ authMode: "iam" });
 
 const TRIGGER_GRACE_MS = 60_000;
@@ -57,7 +55,15 @@ export default function ProcessingStatus({
   const hasTriggeredProcess = useRef(false);
   const hasCompleted = useRef(false);
   const transcriptReadyAt = useRef<number | null>(null);
-  const phaseStartRef = useRef<number>(Date.now());
+  // Set by the timer effect below when each phase starts
+  const phaseStartRef = useRef<number>(0);
+  // Reset the elapsed counter during render when the phase changes
+  // (https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes)
+  const [timerPhase, setTimerPhase] = useState<Phase>(phase);
+  if (timerPhase !== phase) {
+    setTimerPhase(phase);
+    setElapsed(0);
+  }
 
   const handleCancel = async () => {
     if (!confirm("Bạn có chắc muốn hủy quá trình xử lý không?")) return;
@@ -77,7 +83,6 @@ export default function ProcessingStatus({
 
   useEffect(() => {
     phaseStartRef.current = Date.now();
-    setElapsed(0);
     const timer = setInterval(() => {
       setElapsed(Math.floor((Date.now() - phaseStartRef.current) / 1000));
     }, 1000);
@@ -137,7 +142,7 @@ export default function ProcessingStatus({
             if (processRes.ok) hasTriggeredProcess.current = true;
           }
         }
-      } catch (err: any) {
+      } catch {
         // Silently continue polling on transient errors
       }
     };

@@ -13,9 +13,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { downloadReportDoc } from "@/lib/downloadReport";
-import outputs from "@/amplify_outputs.json";
-
-const apiUrl = (outputs as any).custom?.apiUrl;
+import { apiUrl } from "@/lib/amplifyOutputs";
 
 interface ReportViewerProps {
   report: string;
@@ -79,8 +77,8 @@ export default function ReportViewer({
         }
       }
       throw new Error("Quá thời gian chờ. Vui lòng thử lại.");
-    } catch (err: any) {
-      setRegenError(err.message || "Đã xảy ra lỗi. Vui lòng thử lại.");
+    } catch (err) {
+      setRegenError((err instanceof Error && err.message) || "Đã xảy ra lỗi. Vui lòng thử lại.");
       toast.error("Tạo lại biên bản thất bại. Vui lòng thử lại.");
     } finally {
       setRegenerating(false);

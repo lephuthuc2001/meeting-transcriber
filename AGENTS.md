@@ -6,6 +6,7 @@ Vietnamese meeting-transcription app: audio → Amazon Transcribe (`vi-VN`, spea
 
 - **Pipeline**: read `docs/pipeline.md` before touching a Lambda, `amplify/backend.ts`, or `MeetingJob` status.
 - **Report**: read `docs/report.md` before touching the generation prompt or `lib/resolutionDoc.ts`.
+- **Testing**: read `docs/testing.md` before adding or changing tests. `pnpm test:all` runs lint, typecheck, Vitest and Playwright; none need AWS.
 
 ## Agent skills
 

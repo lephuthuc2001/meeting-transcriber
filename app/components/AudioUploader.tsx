@@ -11,9 +11,7 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
-import outputs from "@/amplify_outputs.json";
-
-const apiUrl = (outputs as any).custom?.apiUrl;
+import { apiUrl, storageBucket } from "@/lib/amplifyOutputs";
 
 const ACCEPTED_FORMATS = ".m4a,.mp3,.wav,.mp4,.flac";
 
@@ -45,7 +43,6 @@ export default function AudioUploader({
   const handleUpload = useCallback(
     async (file: File) => {
       // Check if storage is properly configured (requires npx ampx sandbox to run first)
-      const storageBucket = (outputs as any).storage?.bucket_name;
       if (!storageBucket) {
         setError(
           "Chưa kết nối với máy chủ lưu trữ. Vui lòng chạy 'npx ampx sandbox' trước khi sử dụng."
@@ -101,8 +98,8 @@ export default function AudioUploader({
         const data = await response.json();
 
         onTranscriptionStarted(data.jobId, audioDurationSeconds, s3Key, jobTitle);
-      } catch (err: any) {
-        setError(err.message || "Đã xảy ra lỗi khi tải lên.");
+      } catch (err) {
+        setError((err instanceof Error && err.message) || "Đã xảy ra lỗi khi tải lên.");
       } finally {
         setUploading(false);
         setProgress(0);

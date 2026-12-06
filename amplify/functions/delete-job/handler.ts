@@ -39,10 +39,10 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       await transcribeClient.send(
         new DeleteTranscriptionJobCommand({ TranscriptionJobName: jobId })
       );
-    } catch (err: any) {
+    } catch (err) {
       if (
-        err.name !== "BadRequestException" &&
-        err.name !== "NotFoundException"
+        (err as Error).name !== "BadRequestException" &&
+        (err as Error).name !== "NotFoundException"
       ) {
         throw err;
       }

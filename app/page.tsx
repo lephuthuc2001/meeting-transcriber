@@ -39,7 +39,7 @@ export default function Home() {
     setRefreshKey((prev) => prev + 1);
   }, [currentJobId]);
 
-  const handleProcessingError = useCallback((error: string) => {
+  const handleProcessingError = useCallback(() => {
     setCurrentPhase("idle");
     setCurrentJobId(null);
     setRefreshKey((prev) => prev + 1);
