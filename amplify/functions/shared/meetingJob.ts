@@ -126,34 +126,3 @@ export async function setMeetingJobStatus(
     throw err;
   }
 }
-
-// Replaces the placeholder title with the AI-generated one; a no-op once the
-// user has named the meeting themselves (autoTitle false).
-export async function applyAutoTitle(
-  jobId: string,
-  title: string
-): Promise<void> {
-  try {
-    await docClient.send(
-      new UpdateCommand({
-        TableName: TABLE_NAME,
-        Key: { id: jobId },
-        UpdateExpression: "SET #title = :title, #updatedAt = :updatedAt",
-        ConditionExpression: "#autoTitle = :true",
-        ExpressionAttributeNames: {
-          "#title": "title",
-          "#autoTitle": "autoTitle",
-          "#updatedAt": "updatedAt",
-        },
-        ExpressionAttributeValues: {
-          ":title": title,
-          ":true": true,
-          ":updatedAt": new Date().toISOString(),
-        },
-      })
-    );
-  } catch (err: any) {
-    if (err?.name === "ConditionalCheckFailedException") return;
-    throw err;
-  }
-}

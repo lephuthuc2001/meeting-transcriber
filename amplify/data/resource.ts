@@ -4,17 +4,17 @@ const schema = a.schema({
   MeetingJob: a
     .model({
       title: a.string().required(),
-      // true while the title is a placeholder; the AI-generated title replaces it
+      // Only on old rows: true when the system chose the title
       autoTitle: a.boolean(),
       status: a.enum([
         "UPLOADING",
         "TRANSCRIBING",
-        "PROCESSING",
+        "PROCESSING", // only on old rows: report generation was running
         "COMPLETED",
         "FAILED",
       ]),
       audioKey: a.string().required(),
-      reportKey: a.string(),
+      reportKey: a.string(), // only on old rows that have a report
       fileName: a.string().required(),
       errorMessage: a.string(),
       audioDurationSeconds: a.integer(),

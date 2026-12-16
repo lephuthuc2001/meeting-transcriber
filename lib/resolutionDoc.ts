@@ -1,8 +1,9 @@
 /**
  * Builds a Word-compatible (.doc) HTML document from the plain-text
- * "Nghị quyết Chi bộ" produced by process-transcript-worker.
+ * "Nghị quyết Chi bộ" reports stored before the app became speech to text
+ * only. No new reports are generated.
  *
- * The worker's prompt emits a fixed layout (Hướng dẫn 42-HD/BTCTW):
+ * Reports in the final format have this layout (Hướng dẫn 42-HD/BTCTW):
  *
  *   ĐẢNG ỦY PHƯỜNG …          <- header block, 4 lines, in this order
  *   CHI BỘ …
@@ -195,7 +196,7 @@ function renderBody(lines: string[]): string {
     const t = line.trim();
 
     if (RE_TABLE.test(t)) {
-      // Drop Markdown separator rows ("|---|---|") if the model emits them.
+      // Drop Markdown separator rows ("|---|---|") if the report has them.
       if (!/^\|[\s\-:|]+\|$/.test(t)) tableRows.push(t);
       continue;
     }
@@ -239,8 +240,8 @@ ${renderBody(trimmed)}`;
 }
 
 /**
- * Builds the full Word HTML document. `report` is the worker's plain-text
- * output; the return value is written to a Blob by the caller.
+ * Builds the full Word HTML document. `report` is the stored plain
+ * text; the return value is written to a Blob by the caller.
  */
 export function buildResolutionDoc(report: string): string {
   const p = parseReport(report);

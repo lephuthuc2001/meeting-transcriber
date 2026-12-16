@@ -7,8 +7,6 @@ import { data } from "./data/resource.js";
 import { storage } from "./storage/resource.js";
 import { startTranscription } from "./functions/start-transcription/resource.js";
 import { checkStatus } from "./functions/check-status/resource.js";
-import { processTranscript } from "./functions/process-transcript/resource.js";
-import { processTranscriptWorker } from "./functions/process-transcript-worker/resource.js";
 import { cancelJob } from "./functions/cancel-job/resource.js";
 import { deleteJob } from "./functions/delete-job/resource.js";
 
@@ -18,8 +16,6 @@ const backend = defineBackend({
   storage,
   startTranscription,
   checkStatus,
-  processTranscript,
-  processTranscriptWorker,
   cancelJob,
   deleteJob,
 });
@@ -32,8 +28,6 @@ const bucketName = s3Bucket.bucketName;
 const lambdaResources = [
   backend.startTranscription.resources.lambda,
   backend.checkStatus.resources.lambda,
-  backend.processTranscript.resources.lambda,
-  backend.processTranscriptWorker.resources.lambda,
   backend.cancelJob.resources.lambda,
   backend.deleteJob.resources.lambda,
 ];
@@ -49,8 +43,6 @@ const meetingJobTable = backend.data.resources.tables["MeetingJob"];
 for (const lambdaFn of [
   backend.startTranscription.resources.lambda,
   backend.checkStatus.resources.lambda,
-  backend.processTranscript.resources.lambda,
-  backend.processTranscriptWorker.resources.lambda,
 ]) {
   meetingJobTable.grantReadWriteData(lambdaFn);
   (lambdaFn as LambdaFunction).addEnvironment(
@@ -146,15 +138,6 @@ statusResource.addMethod(
   new apigateway.LambdaIntegration(backend.checkStatus.resources.lambda)
 );
 
-// POST /process -> processTranscript lambda
-const processResource = api.root.addResource("process");
-processResource.addMethod(
-  "POST",
-  new apigateway.LambdaIntegration(
-    backend.processTranscript.resources.lambda
-  )
-);
-
 // POST /cancel -> cancelJob lambda
 const cancelResource = api.root.addResource("cancel");
 cancelResource.addMethod(
@@ -167,17 +150,6 @@ const deleteResource = api.root.addResource("delete");
 deleteResource.addMethod(
   "POST",
   new apigateway.LambdaIntegration(backend.deleteJob.resources.lambda)
-);
-
-// Allow process-transcript to invoke the worker asynchronously
-backend.processTranscriptWorker.resources.lambda.grantInvoke(
-  backend.processTranscript.resources.lambda
-);
-
-// Inject worker function name into the dispatcher Lambda
-(backend.processTranscript.resources.lambda as LambdaFunction).addEnvironment(
-  "WORKER_FUNCTION_NAME",
-  (backend.processTranscriptWorker.resources.lambda as LambdaFunction).functionName
 );
 
 // Output the API URL

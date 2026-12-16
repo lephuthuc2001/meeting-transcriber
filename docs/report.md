@@ -1,6 +1,7 @@
-# The resolution report
+# Exporting old reports
 
-- **One format contract, two files.** The system prompt in `amplify/functions/process-transcript-worker/handler.ts` produces the plain-text layout that `lib/resolutionDoc.ts` parses into the Word `.doc` (the layout is drawn at the top of `resolutionDoc.ts`). A change to either is a change to both.
-- **Speakers are quoted verbatim** in Mục I and II, one paragraph per turn, as the users asked: a direct quote with only fillers and stutters removed. This is why the report is about as long as the transcript, and why generation streams under a large `max_tokens`.
-- **Old reports must still export.** The renderer keeps paths for earlier formats (header-less reports, the `PHỤ LỤC` appendix); keep them when changing the parser.
-- The format follows Hướng dẫn số 42-HD/BTCTW (28/10/2025); the reference document is `playground/MẪU Nghị quyết CB.docx`.
+The app no longer generates reports. Meetings processed before that change may have a stored report (`reportKey`, under `reports/`), which the history list offers as a Word `.doc` download.
+
+- **The stored text is the input contract.** `lib/resolutionDoc.ts` parses the plain-text layout drawn at the top of that file into Word-compatible HTML; `lib/downloadReport.ts` names and saves the file. Stored reports are never rewritten, so a parser change must keep reading them as they are.
+- **Every earlier format must still export.** The parser keeps paths for header-less reports, the `PHỤ LỤC` appendix and missing blocks; keep them.
+- The format follows Hướng dẫn số 42-HD/BTCTW (28/10/2025); the reference document is `playground/MẪU Nghị quyết CB.docx` (gitignored).
