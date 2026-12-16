@@ -35,8 +35,9 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       };
     }
 
-    const mediaFormat = getAudioFormat(fileName);
-    if (!mediaFormat) {
+    // Transcribe reads s3Key, so that is the name that decides the format.
+    const mediaFormat = getAudioFormat(s3Key);
+    if (!mediaFormat || !getAudioFormat(fileName)) {
       return {
         statusCode: 400,
         headers: CORS_HEADERS,

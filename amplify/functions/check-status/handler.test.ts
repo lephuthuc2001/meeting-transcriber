@@ -9,7 +9,9 @@ import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 // MeetingJob row, all invented. An Error in place of a value is thrown.
 const aws: {
   objects: Set<string> | Error;
-  job: { TranscriptionJobStatus: string; FailureReason?: string } | Error;
+  job:
+    | { TranscriptionJobStatus: string; FailureReason?: string; CompletionTime?: Date }
+    | Error;
   row: Record<string, unknown> | undefined;
   updateError?: Error;
 } = { objects: new Set(), job: new Error(), row: undefined };
@@ -156,6 +158,44 @@ for (const gone of [JOB_GONE, awsError("NotFoundException")]) {
     });
   }
 }
+
+test("a failed meeting keeps its reason after Transcribe has forgotten the job", async () => {
+  const row = meeting({ status: "FAILED", errorMessage: "Invalid sample rate" });
+  aws.row = { ...row };
+
+  const { body } = await getStatus();
+
+  assert.deepEqual(body, {
+    jobId: "job-1",
+    status: "FAILED",
+    transcriptReady: false,
+    errorMessage: "Invalid sample rate",
+  });
+  assert.deepEqual(aws.row, row);
+});
+
+test("a transcription that has only just completed may still be storing its transcript", async () => {
+  aws.job = { TranscriptionJobStatus: "COMPLETED", CompletionTime: new Date() };
+  aws.row = meeting({ status: "TRANSCRIBING" });
+
+  const { body } = await getStatus();
+
+  assert.equal(body.status, "TRANSCRIBING");
+  assert.deepEqual(aws.row, meeting({ status: "TRANSCRIBING" }));
+});
+
+test("a transcription completed long ago without a transcript asks for a new upload", async () => {
+  aws.job = { TranscriptionJobStatus: "COMPLETED", CompletionTime: new Date(OLD) };
+  aws.row = meeting({ status: "TRANSCRIBING" });
+
+  const { body } = await getStatus();
+
+  assert.equal(body.status, "FAILED");
+  assert.equal(body.transcriptReady, false);
+  assert.match(body.errorMessage, /tải lên lại/);
+  assert.equal(aws.row.status, "FAILED");
+  assert.equal(aws.row.errorMessage, body.errorMessage);
+});
 
 test("a meeting just created, whose job has not started yet, is not called missing", async () => {
   const row = meeting({ status: "TRANSCRIBING", createdAt: new Date().toISOString() });

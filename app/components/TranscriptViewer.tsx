@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { downloadData } from "aws-amplify/storage";
+import type { Schema } from "@/amplify/data/resource";
 import { CheckCircle, Copy, Download, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,12 +15,10 @@ import {
 import { downloadTranscript } from "@/lib/downloadTranscript";
 import { renderTranscript } from "@/lib/transcript";
 
-export interface TranscriptViewerMeeting {
-  id: string;
-  title?: string | null;
-  audioDurationSeconds?: number | null;
-  createdAt: string;
-}
+export type TranscriptViewerMeeting = Pick<
+  Schema["MeetingJob"]["type"],
+  "id" | "title" | "audioDurationSeconds" | "createdAt"
+>;
 
 interface TranscriptViewerProps {
   meeting: TranscriptViewerMeeting;

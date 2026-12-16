@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dialog";
 import type { JobStatus } from "@/lib/types";
 import { downloadReportDoc } from "@/lib/downloadReport";
+import { fetchMeetingStatus } from "@/lib/meetingStatus";
 import outputs from "@/amplify_outputs.json";
 
 const client = generateClient<Schema>({ authMode: "iam" });
@@ -60,16 +61,7 @@ const STATUS_COLORS: Record<JobStatus, string> = {
 };
 
 /** Null when the check itself failed, which says nothing about the meeting. */
-async function checkStatus(
-  jobId: string
-): Promise<{ status: JobStatus; errorMessage?: string } | null> {
-  try {
-    const res = await fetch(`${apiUrl}/status?jobId=${jobId}`);
-    return res.ok ? await res.json() : null;
-  } catch {
-    return null;
-  }
-}
+const checkStatus = (jobId: string) => fetchMeetingStatus(jobId).catch(() => null);
 
 export type HistoryJob = Schema["MeetingJob"]["type"];
 

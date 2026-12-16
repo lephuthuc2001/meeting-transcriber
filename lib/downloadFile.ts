@@ -11,6 +11,12 @@ export const toAsciiFileName = (text: string) =>
     .trim()
     .slice(0, 80);
 
+/** yyyy-mm-dd in local time, so it matches the date the history shows. */
+export const toFileNameDate = (date: Date) => {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
 /** Saves the text as a UTF-8 file with a byte order mark, so every editor shows accents. */
 export function downloadTextFile(content: string, fileName: string, type: string) {
   const blob = new Blob(["\uFEFF", content], { type });

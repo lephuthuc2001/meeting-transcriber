@@ -24,10 +24,8 @@ export type JobStatus =
 export interface MeetingJobRow {
   id: string;
   status?: JobStatus;
-  autoTitle?: boolean;
   errorMessage?: string;
   createdAt?: string;
-  updatedAt?: string;
 }
 
 export async function getMeetingJob(

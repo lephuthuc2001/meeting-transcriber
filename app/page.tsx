@@ -8,23 +8,24 @@ import ProcessingStatus from "./components/ProcessingStatus";
 import TranscriptViewer from "./components/TranscriptViewer";
 import JobHistory, { type HistoryJob } from "./components/JobHistory";
 
+interface CurrentJob {
+  jobId: string;
+  audioKey: string;
+  audioDurationSeconds: number;
+}
+
 export default function Home() {
-  const [currentJobId, setCurrentJobId] = useState<string | null>(null);
-  const [currentAudioKey, setCurrentAudioKey] = useState<string | null>(null);
+  const [currentJob, setCurrentJob] = useState<CurrentJob | null>(null);
   const [transcriptMeeting, setTranscriptMeeting] = useState<HistoryJob | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  const [audioDuration, setAudioDuration] = useState<number>(0);
 
   const handleTranscriptionStarted = useCallback((jobId: string, audioDurationSeconds: number, audioKey: string) => {
-    setCurrentJobId(jobId);
-    setCurrentAudioKey(audioKey);
-    setAudioDuration(audioDurationSeconds);
+    setCurrentJob({ jobId, audioKey, audioDurationSeconds });
     setRefreshKey((prev) => prev + 1);
   }, []);
 
   const clearCurrentJob = useCallback(() => {
-    setCurrentJobId(null);
-    setCurrentAudioKey(null);
+    setCurrentJob(null);
     setRefreshKey((prev) => prev + 1);
   }, []);
 
@@ -93,12 +94,10 @@ export default function Home() {
         <AudioUploader onTranscriptionStarted={handleTranscriptionStarted} />
 
         {/* Processing Status */}
-        {currentJobId && currentAudioKey && (
+        {currentJob && (
           <ProcessingStatus
-            key={currentJobId}
-            jobId={currentJobId}
-            audioKey={currentAudioKey}
-            audioDurationSeconds={audioDuration}
+            key={currentJob.jobId}
+            {...currentJob}
             onComplete={handleProcessingComplete}
             onError={handleProcessingError}
             onCancel={clearCurrentJob}

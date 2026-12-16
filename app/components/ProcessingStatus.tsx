@@ -5,6 +5,7 @@ import { generateClient } from "aws-amplify/data";
 import type { Schema } from "@/amplify/data/resource";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { fetchMeetingStatus } from "@/lib/meetingStatus";
 import outputs from "@/amplify_outputs.json";
 
 const apiUrl = (outputs as any).custom?.apiUrl;
@@ -68,9 +69,7 @@ export default function ProcessingStatus({
 
     const poll = async () => {
       try {
-        const res = await fetch(`${apiUrl}/status?jobId=${jobId}`);
-        if (!res.ok) throw new Error("Không thể kiểm tra trạng thái.");
-        const data = await res.json();
+        const data = await fetchMeetingStatus(jobId);
 
         // check-status owns the MeetingJob status; this loop only reflects it.
         if (data.status === "FAILED") {

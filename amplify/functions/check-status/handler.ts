@@ -18,6 +18,11 @@ const BUCKET_NAME = process.env.BUCKET_NAME!;
 // start-transcription creates the row just before the Transcribe job, so a
 // missing job means nothing until the row is older than this.
 const JOB_START_GRACE_MS = 60_000;
+// A job may complete between the transcript lookup and the job lookup, so a
+// missing transcript means nothing until the job has been complete this long.
+const TRANSCRIPT_GRACE_MS = 60_000;
+const UPLOAD_AGAIN_MESSAGE =
+  "Không tìm thấy bản ghi của cuộc họp này. Vui lòng tải lên lại tệp ghi âm.";
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -75,17 +80,23 @@ async function getUnfinishedOutcome(
     };
   }
 
-  const justCreated =
-    !!row?.createdAt && Date.now() - Date.parse(row.createdAt) < JOB_START_GRACE_MS;
-  if (!job && !justCreated) {
-    return {
-      status: "FAILED",
-      errorMessage: "Không tìm thấy bản ghi của cuộc họp này. Vui lòng tải lên lại tệp ghi âm.",
-    };
+  if (!job) {
+    // Transcribe forgets old jobs; the row still knows why the meeting failed.
+    if (row?.status === "FAILED" && row.errorMessage) {
+      return { status: "FAILED", errorMessage: row.errorMessage };
+    }
+    const justCreated =
+      !!row?.createdAt && Date.now() - Date.parse(row.createdAt) < JOB_START_GRACE_MS;
+    if (!justCreated) return { status: "FAILED", errorMessage: UPLOAD_AGAIN_MESSAGE };
   }
 
-  // Includes a job that completed after the transcript was looked up: the
-  // next check finds the transcript.
+  if (job?.TranscriptionJobStatus === "COMPLETED") {
+    const justCompleted =
+      !!job.CompletionTime &&
+      Date.now() - job.CompletionTime.getTime() < TRANSCRIPT_GRACE_MS;
+    if (!justCompleted) return { status: "FAILED", errorMessage: UPLOAD_AGAIN_MESSAGE };
+  }
+
   return { status: "TRANSCRIBING" };
 }
 
