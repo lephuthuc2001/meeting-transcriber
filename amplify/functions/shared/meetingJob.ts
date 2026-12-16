@@ -41,7 +41,6 @@ export async function getMeetingJob(
 export async function createMeetingJob(job: {
   id: string;
   title: string;
-  autoTitle: boolean;
   audioKey: string;
   fileName: string;
   audioDurationSeconds?: number;

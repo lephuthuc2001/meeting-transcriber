@@ -3,8 +3,8 @@ import { randomUUID } from "crypto";
 import {
   TranscribeClient,
   StartTranscriptionJobCommand,
-  MediaFormat,
 } from "@aws-sdk/client-transcribe";
+import { AUDIO_FORMATS, getAudioFormat } from "../../../lib/audioFormats";
 import { createMeetingJob, deleteMeetingJob } from "../shared/meetingJob";
 
 const transcribeClient = new TranscribeClient();
@@ -16,26 +16,6 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Methods": "POST,OPTIONS",
 };
 
-function getMediaFormat(fileName: string): MediaFormat {
-  const ext = fileName.split(".").pop()?.toLowerCase();
-  switch (ext) {
-    case "m4a":
-      return MediaFormat.M4A;
-    case "mp3":
-      return MediaFormat.MP3;
-    case "wav":
-      return MediaFormat.WAV;
-    case "flac":
-      return MediaFormat.FLAC;
-    case "ogg":
-      return MediaFormat.OGG;
-    case "webm":
-      return MediaFormat.WEBM;
-    default:
-      return MediaFormat.MP4;
-  }
-}
-
 export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === "OPTIONS") {
     return { statusCode: 200, headers: CORS_HEADERS, body: "" };
@@ -43,7 +23,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
 
   try {
     const body = JSON.parse(event.body || "{}");
-    const { s3Key, title, autoTitle, fileName, audioDurationSeconds } = body;
+    const { s3Key, title, fileName, audioDurationSeconds } = body;
 
     if (!s3Key || !title || !fileName) {
       return {
@@ -55,6 +35,17 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       };
     }
 
+    const mediaFormat = getAudioFormat(fileName);
+    if (!mediaFormat) {
+      return {
+        statusCode: 400,
+        headers: CORS_HEADERS,
+        body: JSON.stringify({
+          error: `Unsupported audio format. Supported: ${AUDIO_FORMATS.join(", ")}`,
+        }),
+      };
+    }
+
     const jobId = randomUUID();
 
     // Row first, so the history entry exists even if the browser goes away
@@ -62,8 +53,6 @@ export const handler: APIGatewayProxyHandler = async (event) => {
     await createMeetingJob({
       id: jobId,
       title,
-      // true when the title is a placeholder the AI-generated one replaces
-      autoTitle: autoTitle === true,
       audioKey: s3Key,
       fileName,
       ...(Number.isFinite(audioDurationSeconds) && {
@@ -76,7 +65,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
         new StartTranscriptionJobCommand({
           TranscriptionJobName: jobId,
           LanguageCode: "vi-VN",
-          MediaFormat: getMediaFormat(fileName),
+          MediaFormat: mediaFormat,
           Media: {
             MediaFileUri: `s3://${BUCKET_NAME}/${s3Key}`,
           },
@@ -84,7 +73,7 @@ export const handler: APIGatewayProxyHandler = async (event) => {
           OutputKey: `transcripts/${jobId}.json`,
           Settings: {
             ShowSpeakerLabels: true,
-            MaxSpeakerLabels: 10,
+            MaxSpeakerLabels: 30,
           },
         })
       );

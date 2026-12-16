@@ -11,11 +11,12 @@ import {
   CardTitle,
   CardDescription,
 } from "@/components/ui/card";
+import { AUDIO_FORMATS, getAudioFormat } from "@/lib/audioFormats";
 import outputs from "@/amplify_outputs.json";
 
 const apiUrl = (outputs as any).custom?.apiUrl;
 
-const ACCEPTED_FORMATS = ".m4a,.mp3,.wav,.mp4,.flac";
+const ACCEPTED_EXTENSIONS = AUDIO_FORMATS.map((format) => `.${format}`);
 
 interface AudioUploaderProps {
   onTranscriptionStarted: (jobId: string, audioDurationSeconds: number, audioKey: string, title: string) => void;
@@ -44,6 +45,17 @@ export default function AudioUploader({
 
   const handleUpload = useCallback(
     async (file: File) => {
+      if (!getAudioFormat(file.name)) {
+        setError(
+          `Tệp "${file.name}" không được hỗ trợ. Vui lòng chọn tệp âm thanh có định dạng ${ACCEPTED_EXTENSIONS.join(", ")}.`
+        );
+        // Lets the same file be chosen again and still fire a change event
+        if (fileInputRef.current) {
+          fileInputRef.current.value = "";
+        }
+        return;
+      }
+
       // Check if storage is properly configured (requires npx ampx sandbox to run first)
       const storageBucket = (outputs as any).storage?.bucket_name;
       if (!storageBucket) {
@@ -77,9 +89,8 @@ export default function AudioUploader({
 
         const now = new Date();
         const pad = (n: number) => String(n).padStart(2, "0");
-        // Placeholder until the worker's AI-generated title replaces it
         const jobTitle =
-          `Cuộc họp ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
+          `Cuộc họp ${pad(now.getDate())}/${pad(now.getMonth() + 1)}/${now.getFullYear()}`;
 
         const response = await fetch(`${apiUrl}/transcribe`, {
           method: "POST",
@@ -87,7 +98,6 @@ export default function AudioUploader({
           body: JSON.stringify({
             s3Key,
             title: jobTitle,
-            autoTitle: true,
             fileName: file.name,
             audioDurationSeconds,
           }),
@@ -176,7 +186,7 @@ export default function AudioUploader({
           <input
             ref={fileInputRef}
             type="file"
-            accept={ACCEPTED_FORMATS}
+            accept={ACCEPTED_EXTENSIONS.join(",")}
             onChange={handleFileChange}
             className="hidden"
             disabled={uploading}
@@ -215,7 +225,7 @@ export default function AudioUploader({
                 hoặc kéo thả tệp vào khung này
               </p>
               <p className="text-sm text-muted-foreground">
-                Định dạng hỗ trợ: .m4a, .mp3, .wav, .mp4, .flac
+                Định dạng hỗ trợ: {ACCEPTED_EXTENSIONS.join(", ")}
               </p>
             </div>
           )}
@@ -223,7 +233,7 @@ export default function AudioUploader({
 
         {error && (
           <div className="rounded-md bg-destructive/10 border border-destructive/20 p-3">
-            <p role="alert" className="text-base text-destructive">{error}</p>
+            <p role="alert" className="text-base text-destructive break-words">{error}</p>
           </div>
         )}
       </CardContent>
