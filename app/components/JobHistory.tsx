@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileText,
+  MessagesSquare,
   Pencil,
   RotateCcw,
 } from "lucide-react";
@@ -74,11 +75,13 @@ export type HistoryJob = Schema["MeetingJob"]["type"];
 interface JobHistoryProps {
   refreshKey: number;
   onViewReport: (job: HistoryJob) => Promise<void>;
+  onViewTranscript: (job: HistoryJob) => void;
 }
 
 export default function JobHistory({
   refreshKey,
   onViewReport,
+  onViewTranscript,
 }: JobHistoryProps) {
   const [jobs, setJobs] = useState<Array<Schema["MeetingJob"]["type"]>>([]);
   const [search, setSearch] = useState("");
@@ -349,7 +352,12 @@ export default function JobHistory({
                   <div className="flex flex-wrap items-center gap-2">
                     {status === "COMPLETED" && (
                       <>
+                        <Button onClick={() => onViewTranscript(job)}>
+                          <MessagesSquare className="size-4" />
+                          Xem bản ghi
+                        </Button>
                         <Button
+                          variant="outline"
                           onClick={() => handleDownloadReport(job)}
                           disabled={downloadingId === job.id}
                         >

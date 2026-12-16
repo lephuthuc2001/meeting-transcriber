@@ -6,6 +6,7 @@ import { downloadData } from "aws-amplify/storage";
 import AudioUploader from "./components/AudioUploader";
 import ProcessingStatus from "./components/ProcessingStatus";
 import ReportViewer from "./components/ReportViewer";
+import TranscriptViewer from "./components/TranscriptViewer";
 import JobHistory, { type HistoryJob } from "./components/JobHistory";
 
 type Phase = "idle" | "uploading" | "transcribing" | "processing" | "done";
@@ -18,6 +19,7 @@ export default function Home() {
   const [currentReportJobId, setCurrentReportJobId] = useState<string | null>(null);
   const [currentTitle, setCurrentTitle] = useState<string | null>(null);
   const [currentCreatedAt, setCurrentCreatedAt] = useState<string | null>(null);
+  const [transcriptMeeting, setTranscriptMeeting] = useState<HistoryJob | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [audioDuration, setAudioDuration] = useState<number>(0);
 
@@ -143,8 +145,19 @@ export default function Home() {
           )}
 
         {/* Job History */}
-        <JobHistory refreshKey={refreshKey} onViewReport={handleViewReport} />
+        <JobHistory
+          refreshKey={refreshKey}
+          onViewReport={handleViewReport}
+          onViewTranscript={setTranscriptMeeting}
+        />
       </main>
+
+      {transcriptMeeting && (
+        <TranscriptViewer
+          meeting={transcriptMeeting}
+          onClose={() => setTranscriptMeeting(null)}
+        />
+      )}
 
       {/* Report Viewer Dialog */}
       {currentReport && (
