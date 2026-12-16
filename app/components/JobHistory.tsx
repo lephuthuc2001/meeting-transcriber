@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { generateClient } from "aws-amplify/data";
 import { getUrl, downloadData } from "aws-amplify/storage";
 import type { Schema } from "@/amplify/data/resource";
@@ -13,10 +13,8 @@ import {
   Loader2,
   ChevronLeft,
   ChevronRight,
-  FileText,
   MessagesSquare,
   Pencil,
-  RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -45,15 +43,6 @@ const apiUrl = (outputs as any).custom?.apiUrl;
 
 const PAGE_SIZE = 5;
 
-// Longer than transcription + generation ever take; a row still in flight
-// past this was never picked up (e.g. transcribed before the S3 trigger
-// existed) and needs a manual kick.
-const STUCK_AFTER_MS = 60 * 60 * 1000;
-
-const isStuck = (job: { status?: string | null; updatedAt: string }) =>
-  (job.status === "TRANSCRIBING" || job.status === "PROCESSING") &&
-  Date.now() - new Date(job.updatedAt).getTime() > STUCK_AFTER_MS;
-
 const STATUS_LABELS: Record<JobStatus, string> = {
   UPLOADING: "Đang tải lên",
   TRANSCRIBING: "Đang chuyển đổi",
@@ -70,17 +59,27 @@ const STATUS_COLORS: Record<JobStatus, string> = {
   FAILED: "bg-red-100 text-red-900 border-red-300",
 };
 
+/** Null when the check itself failed, which says nothing about the meeting. */
+async function checkStatus(
+  jobId: string
+): Promise<{ status: JobStatus; errorMessage?: string } | null> {
+  try {
+    const res = await fetch(`${apiUrl}/status?jobId=${jobId}`);
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}
+
 export type HistoryJob = Schema["MeetingJob"]["type"];
 
 interface JobHistoryProps {
   refreshKey: number;
-  onViewReport: (job: HistoryJob) => Promise<void>;
   onViewTranscript: (job: HistoryJob) => void;
 }
 
 export default function JobHistory({
   refreshKey,
-  onViewReport,
   onViewTranscript,
 }: JobHistoryProps) {
   const [jobs, setJobs] = useState<Array<Schema["MeetingJob"]["type"]>>([]);
@@ -90,11 +89,8 @@ export default function JobHistory({
   const [editingTitle, setEditingTitle] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<Schema["MeetingJob"]["type"] | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const [viewingId, setViewingId] = useState<string | null>(null);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [page, setPage] = useState(1);
-
-  const [retryingId, setRetryingId] = useState<string | null>(null);
 
   const fetchJobs = useCallback(async (silent = false) => {
     try {
@@ -128,43 +124,37 @@ export default function JobHistory({
   useEffect(() => {
     if (!pendingIds || !apiUrl) return;
     const reconcile = async () => {
-      const settled = await Promise.all(
-        pendingIds.split(",").map(async (jobId) => {
-          try {
-            const res = await fetch(`${apiUrl}/status?jobId=${jobId}`);
-            if (!res.ok) return false;
-            const data = await res.json();
-            return data.reportReady || data.status === "FAILED";
-          } catch {
-            return false;
-          }
-        })
-      );
-      if (settled.some(Boolean)) fetchJobs(true);
+      const results = await Promise.all(pendingIds.split(",").map(checkStatus));
+      if (results.some((r) => r?.status === "COMPLETED" || r?.status === "FAILED")) {
+        fetchJobs(true);
+      }
     };
     reconcile();
     const intervalId = setInterval(reconcile, 15000);
     return () => clearInterval(intervalId);
   }, [pendingIds, fetchJobs]);
 
-  const handleRetry = async (jobId: string) => {
-    setRetryingId(jobId);
-    try {
-      const res = await fetch(`${apiUrl}/process`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ jobId }),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      toast.success("Đang tạo lại biên bản");
-      await fetchJobs(true);
-    } catch (err) {
-      console.error("Lỗi khi tạo lại biên bản:", err);
-      toast.error("Không thể tạo lại biên bản. Vui lòng thử lại.");
-    } finally {
-      setRetryingId(null);
-    }
-  };
+  // A failed row may still have a transcript, e.g. when only the old report
+  // generation failed. Once per page load, so real failures aren't polled.
+  const checkedFailedIds = useRef(new Set<string>());
+  useEffect(() => {
+    if (!apiUrl) return;
+    const unchecked = jobs.filter(
+      (j) => j.status === "FAILED" && !checkedFailedIds.current.has(j.id)
+    );
+    if (unchecked.length === 0) return;
+    unchecked.forEach((j) => checkedFailedIds.current.add(j.id));
+    const reconcile = async () => {
+      const results = await Promise.all(unchecked.map((j) => checkStatus(j.id)));
+      const changed = results.some(
+        (r, i) =>
+          r &&
+          (r.status !== "FAILED" || r.errorMessage !== unchecked[i].errorMessage)
+      );
+      if (changed) fetchJobs(true);
+    };
+    reconcile();
+  }, [jobs, fetchJobs]);
 
   const handleDownloadAudio = async (audioKey: string) => {
     try {
@@ -172,15 +162,6 @@ export default function JobHistory({
       window.open(url.toString(), "_blank");
     } catch (err) {
       console.error("Lỗi khi tải âm thanh:", err);
-    }
-  };
-
-  const handleViewReport = async (job: HistoryJob) => {
-    setViewingId(job.id);
-    try {
-      await onViewReport(job);
-    } finally {
-      setViewingId(null);
     }
   };
 
@@ -347,6 +328,11 @@ export default function JobHistory({
                         {STATUS_LABELS[status] || status}
                       </Badge>
                     </div>
+                    {status === "FAILED" && job.errorMessage && (
+                      <p className="break-words text-base text-destructive">
+                        {job.errorMessage}
+                      </p>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
@@ -356,50 +342,26 @@ export default function JobHistory({
                           <MessagesSquare className="size-4" />
                           Xem bản ghi
                         </Button>
-                        <Button
-                          variant="outline"
-                          onClick={() => handleDownloadReport(job)}
-                          disabled={downloadingId === job.id}
-                        >
-                          {downloadingId === job.id ? (
-                            <>
-                              <Loader2 className="size-4 animate-spin" />
-                              Đang tải...
-                            </>
-                          ) : (
-                            <>
-                              <Download className="size-4" />
-                              Tải biên bản (Word)
-                            </>
-                          )}
-                        </Button>
-                        <Button
-                          variant="outline"
-                          onClick={() => handleViewReport(job)}
-                          disabled={viewingId === job.id}
-                        >
-                          {viewingId === job.id ? (
-                            <Loader2 className="size-4 animate-spin" />
-                          ) : (
-                            <FileText className="size-4" />
-                          )}
-                          Xem / sửa
-                        </Button>
-                      </>
-                    )}
-                    {(status === "FAILED" || isStuck(job)) && (
-                      <Button
-                        variant="outline"
-                        onClick={() => handleRetry(job.id)}
-                        disabled={retryingId === job.id}
-                      >
-                        {retryingId === job.id ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          <RotateCcw className="size-4" />
+                        {job.reportKey && (
+                          <Button
+                            variant="outline"
+                            onClick={() => handleDownloadReport(job)}
+                            disabled={downloadingId === job.id}
+                          >
+                            {downloadingId === job.id ? (
+                              <>
+                                <Loader2 className="size-4 animate-spin" />
+                                Đang tải...
+                              </>
+                            ) : (
+                              <>
+                                <Download className="size-4" />
+                                Tải biên bản (Word)
+                              </>
+                            )}
+                          </Button>
                         )}
-                        Tạo lại biên bản
-                      </Button>
+                      </>
                     )}
                     <Button
                       variant="ghost"

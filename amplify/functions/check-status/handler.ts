@@ -2,29 +2,99 @@ import type { APIGatewayProxyHandler } from "aws-lambda";
 import {
   TranscribeClient,
   GetTranscriptionJobCommand,
+  type TranscriptionJob,
 } from "@aws-sdk/client-transcribe";
-import { S3Client, GetObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, HeadObjectCommand } from "@aws-sdk/client-s3";
 import {
-  applyAutoTitle,
   getMeetingJob,
   setMeetingJobStatus,
+  type JobStatus,
   type MeetingJobRow,
 } from "../shared/meetingJob";
 
 const transcribeClient = new TranscribeClient();
 const s3Client = new S3Client();
 const BUCKET_NAME = process.env.BUCKET_NAME!;
-// Worker timeout is 900s; past this a PROCESSING row is dead, not slow
-const STALE_PROCESSING_MS = 20 * 60 * 1000;
-
-const isStale = (row: MeetingJobRow) =>
-  !row.updatedAt || Date.now() - Date.parse(row.updatedAt) > STALE_PROCESSING_MS;
+// start-transcription creates the row just before the Transcribe job, so a
+// missing job means nothing until the row is older than this.
+const JOB_START_GRACE_MS = 60_000;
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Content-Type",
   "Access-Control-Allow-Methods": "GET,OPTIONS",
 };
+
+async function objectExists(key: string): Promise<boolean> {
+  try {
+    await s3Client.send(new HeadObjectCommand({ Bucket: BUCKET_NAME, Key: key }));
+    return true;
+  } catch (err: any) {
+    if (err?.name === "NotFound" || err?.name === "NoSuchKey") return false;
+    throw err;
+  }
+}
+
+/** The Transcribe job, or undefined only when Transcribe says it doesn't exist. */
+async function getTranscriptionJob(
+  jobId: string
+): Promise<TranscriptionJob | undefined> {
+  try {
+    const response = await transcribeClient.send(
+      new GetTranscriptionJobCommand({ TranscriptionJobName: jobId })
+    );
+    return response.TranscriptionJob ?? {};
+  } catch (err: any) {
+    // Transcribe reports a missing job as a BadRequestException, which it also
+    // uses for other invalid requests; only the message tells them apart.
+    const missing =
+      err?.name === "NotFoundException" ||
+      (err?.name === "BadRequestException" &&
+        /(couldn't|could not) be found/i.test(err.message));
+    if (missing) return undefined;
+    throw err;
+  }
+}
+
+interface Outcome {
+  status: JobStatus;
+  errorMessage?: string;
+}
+
+/** Where a meeting without a stored transcript stands. */
+async function getUnfinishedOutcome(
+  jobId: string,
+  row: MeetingJobRow | undefined
+): Promise<Outcome> {
+  const job = await getTranscriptionJob(jobId);
+
+  if (job?.TranscriptionJobStatus === "FAILED") {
+    return {
+      status: "FAILED",
+      errorMessage: job.FailureReason || "Chuyển đổi giọng nói thất bại.",
+    };
+  }
+
+  const justCreated =
+    !!row?.createdAt && Date.now() - Date.parse(row.createdAt) < JOB_START_GRACE_MS;
+  if (!job && !justCreated) {
+    return {
+      status: "FAILED",
+      errorMessage: "Không tìm thấy bản ghi của cuộc họp này. Vui lòng tải lên lại tệp ghi âm.",
+    };
+  }
+
+  // Includes a job that completed after the transcript was looked up: the
+  // next check finds the transcript.
+  return { status: "TRANSCRIBING" };
+}
+
+async function findReportKey(jobId: string): Promise<string | null> {
+  for (const key of [`reports/${jobId}.txt`, `reports/${jobId}.html`]) {
+    if (await objectExists(key)) return key;
+  }
+  return null;
+}
 
 export const handler: APIGatewayProxyHandler = async (event) => {
   if (event.httpMethod === "OPTIONS") {
@@ -46,107 +116,30 @@ export const handler: APIGatewayProxyHandler = async (event) => {
       };
     }
 
-    let status = "UNKNOWN";
-    let errorMessage: string | undefined;
-    try {
-      const response = await transcribeClient.send(
-        new GetTranscriptionJobCommand({ TranscriptionJobName: jobId })
-      );
-      status = response.TranscriptionJob?.TranscriptionJobStatus || "UNKNOWN";
-      errorMessage = response.TranscriptionJob?.FailureReason;
-    } catch {
-      // Job may have expired in AWS Transcribe — still check S3 for the report
-    }
+    // An AWS error below that isn't a definite "not found" is thrown, so it
+    // ends in a 500 with the row unchanged.
+    const row = await getMeetingJob(jobId);
+    const transcriptReady = await objectExists(`transcripts/${jobId}.json`);
+    const { status, errorMessage }: Outcome = transcriptReady
+      ? { status: "COMPLETED" }
+      : await getUnfinishedOutcome(jobId, row);
 
-    // Lambdas own the MeetingJob status; a missing row (browser closed before
-    // creating it) just means there's nothing to reconcile.
-    let row: MeetingJobRow | undefined;
-    try {
-      row = await getMeetingJob(jobId);
-    } catch (err) {
-      console.error("Error reading MeetingJob row:", err);
-    }
-
-    let reportReady = false;
-    let report: string | undefined;
-    let reportKey: string | undefined;
-    let title: string | undefined;
-
-    // A failed transcription writes no transcript, so the S3 trigger never
-    // fires — this is the only place the row learns about it.
-    if (status === "FAILED" && row && row.status !== "FAILED") {
-      await setMeetingJobStatus(jobId, "FAILED", {
-        errorMessage: errorMessage || "Chuyển đổi giọng nói thất bại.",
+    if (
+      row &&
+      (row.status !== status || (row.errorMessage ?? undefined) !== errorMessage)
+    ) {
+      await setMeetingJobStatus(jobId, status, {
+        errorMessage,
+        // An interrupted generation may have stored a report without linking
+        // it, or deleted the one still linked.
+        ...(transcriptReady && { reportKey: await findReportKey(jobId) }),
       });
-    }
-
-    // Check S3 if Transcribe says COMPLETED, or if Transcribe job is gone
-    // (expired jobs no longer exist in Transcribe but the S3 report may still be there)
-    if (status === "COMPLETED" || status === "UNKNOWN") {
-      for (const ext of ["txt", "html"]) {
-        try {
-          const reportObj = await s3Client.send(
-            new GetObjectCommand({
-              Bucket: BUCKET_NAME,
-              Key: `reports/${jobId}.${ext}`,
-            })
-          );
-          report = await reportObj.Body?.transformToString();
-          const rawTitle = reportObj.Metadata?.title;
-          if (rawTitle) {
-            try { title = decodeURIComponent(rawTitle); } catch { /* ignore malformed */ }
-          }
-          if (report) {
-            reportReady = true;
-            reportKey = `reports/${jobId}.${ext}`;
-            status = "COMPLETED";
-            break;
-          }
-        } catch {
-          // try next extension
-        }
-      }
-
-      // e.g. the worker finished after the tab that started it was closed.
-      // A fresh PROCESSING row with a report is a regenerate in flight (or
-      // the worker about to mark it itself), so leave that one alone.
-      if (
-        reportReady &&
-        row &&
-        row.status !== "COMPLETED" &&
-        !(row.status === "PROCESSING" && !isStale(row))
-      ) {
-        await setMeetingJobStatus(jobId, "COMPLETED", { reportKey });
-        if (title) await applyAutoTitle(jobId, title);
-      }
-
-      if (!reportReady && row?.status === "FAILED") {
-        status = "FAILED";
-        errorMessage = row.errorMessage;
-      } else if (!reportReady && row?.status === "PROCESSING") {
-        // A worker killed by its timeout can't record the failure itself
-        if (isStale(row)) {
-          status = "FAILED";
-          errorMessage = "Quá thời gian tạo biên bản. Vui lòng thử lại.";
-          await setMeetingJobStatus(jobId, "FAILED", { errorMessage });
-        } else {
-          status = "PROCESSING";
-        }
-      }
     }
 
     return {
       statusCode: 200,
       headers: CORS_HEADERS,
-      body: JSON.stringify({
-        jobId,
-        status,
-        reportReady,
-        ...(report && { report }),
-        ...(status === "FAILED" && errorMessage && { errorMessage }),
-        // Only when it replaced a placeholder, never a name the user typed
-        ...(title && row?.autoTitle && { title }),
-      }),
+      body: JSON.stringify({ jobId, status, transcriptReady, errorMessage }),
     };
   } catch (error) {
     console.error("Error checking status:", error);

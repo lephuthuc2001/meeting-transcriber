@@ -26,6 +26,7 @@ export interface MeetingJobRow {
   status?: JobStatus;
   autoTitle?: boolean;
   errorMessage?: string;
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -69,11 +70,12 @@ export async function deleteMeetingJob(jobId: string): Promise<void> {
 
 // Conditional on the row existing, so a row deleted by the user (or a job
 // started before rows were created server-side) isn't resurrected without
-// its title and audio key.
+// its title and audio key. An omitted errorMessage clears the old one; an
+// omitted reportKey is left as it is, and null removes it.
 export async function setMeetingJobStatus(
   jobId: string,
   status: JobStatus,
-  extra: { reportKey?: string; errorMessage?: string } = {}
+  extra: { reportKey?: string | null; errorMessage?: string } = {}
 ): Promise<void> {
   const names: Record<string, string> = {
     "#status": "status",
@@ -85,20 +87,28 @@ export async function setMeetingJobStatus(
     ":updatedAt": new Date().toISOString(),
   };
   const sets = ["#status = :status", "#updatedAt = :updatedAt"];
+  const removes: string[] = [];
 
-  if (extra.reportKey) {
+  if (extra.reportKey !== undefined) {
     names["#reportKey"] = "reportKey";
-    values[":reportKey"] = extra.reportKey;
-    sets.push("#reportKey = :reportKey");
+    if (extra.reportKey === null) {
+      removes.push("#reportKey");
+    } else {
+      values[":reportKey"] = extra.reportKey;
+      sets.push("#reportKey = :reportKey");
+    }
   }
 
-  let expression = `SET ${sets.join(", ")}`;
   if (extra.errorMessage) {
     values[":errorMessage"] = extra.errorMessage;
-    expression = `SET ${[...sets, "#errorMessage = :errorMessage"].join(", ")}`;
+    sets.push("#errorMessage = :errorMessage");
   } else {
-    expression += " REMOVE #errorMessage";
+    removes.push("#errorMessage");
   }
+
+  const expression =
+    `SET ${sets.join(", ")}` +
+    (removes.length > 0 ? ` REMOVE ${removes.join(", ")}` : "");
 
   try {
     await docClient.send(

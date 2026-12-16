@@ -19,7 +19,7 @@ const apiUrl = (outputs as any).custom?.apiUrl;
 const ACCEPTED_EXTENSIONS = AUDIO_FORMATS.map((format) => `.${format}`);
 
 interface AudioUploaderProps {
-  onTranscriptionStarted: (jobId: string, audioDurationSeconds: number, audioKey: string, title: string) => void;
+  onTranscriptionStarted: (jobId: string, audioDurationSeconds: number, audioKey: string) => void;
 }
 
 const getAudioDuration = (file: File): Promise<number> =>
@@ -110,7 +110,7 @@ export default function AudioUploader({
         // /transcribe also creates the MeetingJob history row
         const data = await response.json();
 
-        onTranscriptionStarted(data.jobId, audioDurationSeconds, s3Key, jobTitle);
+        onTranscriptionStarted(data.jobId, audioDurationSeconds, s3Key);
       } catch (err: any) {
         setError(err.message || "Đã xảy ra lỗi khi tải lên.");
       } finally {
@@ -168,7 +168,7 @@ export default function AudioUploader({
           Tải lên bản ghi âm mới
         </CardTitle>
         <CardDescription>
-          Tải lên tệp âm thanh cuộc họp để tạo biên bản tự động
+          Tải lên tệp âm thanh cuộc họp để chuyển thành văn bản
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

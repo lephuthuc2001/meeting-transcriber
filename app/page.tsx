@@ -2,79 +2,42 @@
 
 import { useState, useCallback } from "react";
 import { FileAudio, Upload, Cog, FileText } from "lucide-react";
-import { downloadData } from "aws-amplify/storage";
+import { toast } from "sonner";
 import AudioUploader from "./components/AudioUploader";
 import ProcessingStatus from "./components/ProcessingStatus";
-import ReportViewer from "./components/ReportViewer";
 import TranscriptViewer from "./components/TranscriptViewer";
 import JobHistory, { type HistoryJob } from "./components/JobHistory";
-
-type Phase = "idle" | "uploading" | "transcribing" | "processing" | "done";
 
 export default function Home() {
   const [currentJobId, setCurrentJobId] = useState<string | null>(null);
   const [currentAudioKey, setCurrentAudioKey] = useState<string | null>(null);
-  const [currentPhase, setCurrentPhase] = useState<Phase>("idle");
-  const [currentReport, setCurrentReport] = useState<string | null>(null);
-  const [currentReportJobId, setCurrentReportJobId] = useState<string | null>(null);
-  const [currentTitle, setCurrentTitle] = useState<string | null>(null);
-  const [currentCreatedAt, setCurrentCreatedAt] = useState<string | null>(null);
   const [transcriptMeeting, setTranscriptMeeting] = useState<HistoryJob | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [audioDuration, setAudioDuration] = useState<number>(0);
 
-  const handleTranscriptionStarted = useCallback((jobId: string, audioDurationSeconds: number, audioKey: string, title: string) => {
+  const handleTranscriptionStarted = useCallback((jobId: string, audioDurationSeconds: number, audioKey: string) => {
     setCurrentJobId(jobId);
-    setCurrentTitle(title);
-    setCurrentCreatedAt(new Date().toISOString());
     setCurrentAudioKey(audioKey);
     setAudioDuration(audioDurationSeconds);
-    setCurrentPhase("transcribing");
     setRefreshKey((prev) => prev + 1);
   }, []);
 
-  const handleProcessingComplete = useCallback((report: string, title?: string) => {
-    setCurrentReport(report);
-    if (title) setCurrentTitle(title);
-    setCurrentReportJobId(currentJobId);
-    setCurrentPhase("done");
+  const clearCurrentJob = useCallback(() => {
+    setCurrentJobId(null);
+    setCurrentAudioKey(null);
     setRefreshKey((prev) => prev + 1);
-  }, [currentJobId]);
+  }, []);
 
+  const handleProcessingComplete = useCallback((meeting: HistoryJob) => {
+    setTranscriptMeeting(meeting);
+    clearCurrentJob();
+  }, [clearCurrentJob]);
+
+  // The reason stays visible on the meeting in the history
   const handleProcessingError = useCallback((error: string) => {
-    setCurrentPhase("idle");
-    setCurrentJobId(null);
-    setRefreshKey((prev) => prev + 1);
-  }, []);
-
-  const handleCancel = useCallback(() => {
-    setCurrentPhase("idle");
-    setCurrentJobId(null);
-    setCurrentAudioKey(null);
-    setRefreshKey((prev) => prev + 1);
-  }, []);
-
-  const handleCloseReport = useCallback(() => {
-    setCurrentReport(null);
-    setCurrentReportJobId(null);
-    setCurrentPhase("idle");
-    setCurrentJobId(null);
-    setCurrentAudioKey(null);
-  }, []);
-
-  const handleViewReport = useCallback(async (job: HistoryJob) => {
-    try {
-      const { body } = await downloadData({ path: job.reportKey ?? "" }).result;
-      const text = await body.text();
-      setCurrentReport(text);
-      setCurrentReportJobId(job.id);
-      setCurrentTitle(job.title ?? null);
-      setCurrentCreatedAt(job.createdAt);
-      setCurrentPhase("done");
-    } catch {
-      console.error("Lỗi khi tải biên bản.");
-    }
-  }, []);
+    toast.error(error);
+    clearCurrentJob();
+  }, [clearCurrentJob]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -96,7 +59,7 @@ export default function Home() {
               Biên Bản Cuộc Họp
             </h1>
             <p className="text-base text-primary-foreground/90">
-              Tải lên ghi âm, nhận biên bản Nghị quyết Chi bộ tự động
+              Tải lên ghi âm, nhận bản ghi lời nói của từng người
             </p>
           </div>
         </div>
@@ -108,8 +71,8 @@ export default function Home() {
         <ol className="grid gap-3 sm:grid-cols-3" aria-label="Các bước thực hiện">
           {[
             { icon: Upload, title: "Bước 1", text: "Tải tệp ghi âm lên" },
-            { icon: Cog, title: "Bước 2", text: "Chờ hệ thống xử lý" },
-            { icon: FileText, title: "Bước 3", text: "Xem và tải biên bản" },
+            { icon: Cog, title: "Bước 2", text: "Chờ chuyển thành văn bản" },
+            { icon: FileText, title: "Bước 3", text: "Xem, sao chép hoặc tải bản ghi" },
           ].map(({ icon: Icon, title, text }) => (
             <li
               key={title}
@@ -130,24 +93,21 @@ export default function Home() {
         <AudioUploader onTranscriptionStarted={handleTranscriptionStarted} />
 
         {/* Processing Status */}
-        {currentJobId &&
-          currentAudioKey &&
-          (currentPhase === "transcribing" ||
-            currentPhase === "processing") && (
-            <ProcessingStatus
-              jobId={currentJobId}
-              audioKey={currentAudioKey}
-              audioDurationSeconds={audioDuration}
-              onComplete={handleProcessingComplete}
-              onError={handleProcessingError}
-              onCancel={handleCancel}
-            />
-          )}
+        {currentJobId && currentAudioKey && (
+          <ProcessingStatus
+            key={currentJobId}
+            jobId={currentJobId}
+            audioKey={currentAudioKey}
+            audioDurationSeconds={audioDuration}
+            onComplete={handleProcessingComplete}
+            onError={handleProcessingError}
+            onCancel={clearCurrentJob}
+          />
+        )}
 
         {/* Job History */}
         <JobHistory
           refreshKey={refreshKey}
-          onViewReport={handleViewReport}
           onViewTranscript={setTranscriptMeeting}
         />
       </main>
@@ -156,17 +116,6 @@ export default function Home() {
         <TranscriptViewer
           meeting={transcriptMeeting}
           onClose={() => setTranscriptMeeting(null)}
-        />
-      )}
-
-      {/* Report Viewer Dialog */}
-      {currentReport && (
-        <ReportViewer
-          report={currentReport}
-          jobId={currentReportJobId ?? ""}
-          title={currentTitle}
-          createdAt={currentCreatedAt}
-          onClose={handleCloseReport}
         />
       )}
     </div>

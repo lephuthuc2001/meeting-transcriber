@@ -8,7 +8,7 @@ const inter = Inter({ subsets: ["latin", "vietnamese"], variable: "--font-inter"
 
 export const metadata: Metadata = {
   title: "Biên Bản Cuộc Họp",
-  description: "Công cụ chuyển đổi ghi âm cuộc họp thành biên bản",
+  description: "Công cụ chuyển đổi ghi âm cuộc họp thành văn bản",
 };
 
 export default function RootLayout({
