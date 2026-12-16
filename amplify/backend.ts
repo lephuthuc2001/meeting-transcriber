@@ -152,6 +152,11 @@ deleteResource.addMethod(
   new apigateway.LambdaIntegration(backend.deleteJob.resources.lambda)
 );
 
+// CloudFormation snapshots the API before it deletes old routes, so the update
+// that removes a route leaves it on the live stage. Changing this value in a
+// later deploy takes a new snapshot without it.
+api.latestDeployment?.addToLogicalId({ refresh: "process-route-removed" });
+
 // Output the API URL
 backend.addOutput({
   custom: {
